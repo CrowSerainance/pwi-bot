@@ -1,0 +1,13 @@
+{
+  "name": "pwi-bot",
+  "version": "2.0.0-consolidated",
+  "sources": [
+    "pwbot2_64-main",
+    "PwK-main"
+  ],
+  "architecture": "x64",
+  "entry_point": "pwi-bot.exe",
+  "source_folder": "src",
+  "updated_local": "2026-11-26T23:45:00+08:00",
+  "updated_utc": "2026-11-26T15:45:00Z"
+}

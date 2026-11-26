@@ -1,0 +1,24 @@
+project: pwi-bot
+version: 2.0.0-consolidated
+channel: stable
+sources:
+  - pwbot2_64-main
+  - PwK-main
+build:
+  system: MSVC
+  architecture: x64
+  script: src/build.bat
+  output: pwi-bot.exe
+game:
+  window_title: Perfect World
+  window_class: ElementClient Window
+  process_name: elementclient_64.exe
+  fallback_process_name: ElementClient.exe
+features:
+  auto_farming: true
+  auto_trivia: true
+  unstuck_recovery: true
+  death_guard: true
+  moblist: true
+config_file: config.ini
+status: ready

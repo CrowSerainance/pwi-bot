@@ -1,0 +1,185 @@
+#include "config.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <fstream>
+#include <sstream>
+
+namespace {
+
+std::string trim(const std::string& s) {
+    size_t start = 0;
+    while (start < s.size() && std::isspace(static_cast<unsigned char>(s[start]))) {
+        ++start;
+    }
+    size_t end = s.size();
+    while (end > start && std::isspace(static_cast<unsigned char>(s[end - 1]))) {
+        --end;
+    }
+    return s.substr(start, end - start);
+}
+
+std::string to_lower(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return s;
+}
+
+bool parse_bool(const std::string& v, bool fallback) {
+    const std::string low = to_lower(trim(v));
+    if (low == "1" || low == "true" || low == "yes" || low == "on") return true;
+    if (low == "0" || low == "false" || low == "no" || low == "off") return false;
+    return fallback;
+}
+
+int parse_int(const std::string& v, int fallback) {
+    try {
+        return std::stoi(trim(v), nullptr, 0);
+    } catch (...) {
+        return fallback;
+    }
+}
+
+uintptr_t parse_uintptr(const std::string& v, uintptr_t fallback) {
+    try {
+        return static_cast<uintptr_t>(std::stoull(trim(v), nullptr, 0));
+    } catch (...) {
+        return fallback;
+    }
+}
+
+} // namespace
+
+bool BotConfig::load_from_file(const std::string& path) {
+    std::ifstream in(path);
+    if (!in.is_open()) {
+        return false;
+    }
+
+    std::string section;
+    std::string line;
+    while (std::getline(in, line)) {
+        const size_t comment_pos = line.find_first_of("#;");
+        if (comment_pos != std::string::npos) {
+            line = line.substr(0, comment_pos);
+        }
+        line = trim(line);
+        if (line.empty()) continue;
+
+        if (line.front() == '[' && line.back() == ']') {
+            section = to_lower(trim(line.substr(1, line.size() - 2)));
+            continue;
+        }
+
+        const size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+
+        const std::string key = to_lower(trim(line.substr(0, eq)));
+        const std::string val = trim(line.substr(eq + 1));
+
+        if (section.empty() || section == "general" || section == "client") {
+            if (key == "window_title") window_title = val;
+            else if (key == "window_class") window_class = val;
+            else if (key == "process_name") process_name = val;
+            else if (key == "fallback_process_name") fallback_process_name = val;
+            else if (key == "moblist_file") moblist_file = val;
+            else if (key == "trivia_trigger") trivia_trigger = val;
+        }
+        if (section.empty() || section == "hotkeys") {
+            if (key == "key_target") key_target = parse_int(val, key_target);
+            else if (key == "key_attack") key_attack = parse_int(val, key_attack);
+            else if (key == "key_loot") key_loot = parse_int(val, key_loot);
+            else if (key == "key_heal_pot") key_heal_pot = parse_int(val, key_heal_pot);
+            else if (key == "key_mana_pot") key_mana_pot = parse_int(val, key_mana_pot);
+            else if (key == "key_stop") key_stop = parse_int(val, key_stop);
+        }
+        if (section.empty() || section == "bot") {
+            if (key == "common_delay_ms") common_delay_ms = parse_int(val, common_delay_ms);
+            else if (key == "key_hold_ms") key_hold_ms = parse_int(val, key_hold_ms);
+            else if (key == "loot_iterations") loot_iterations = parse_int(val, loot_iterations);
+            else if (key == "stuck_timeout_sec") stuck_timeout_sec = parse_int(val, stuck_timeout_sec);
+            else if (key == "kill_milestone") kill_milestone = parse_int(val, kill_milestone);
+            else if (key == "use_post_message") use_post_message = parse_bool(val, use_post_message);
+            else if (key == "auto_heal") auto_heal = parse_bool(val, auto_heal);
+            else if (key == "heal_threshold_pct") heal_threshold_pct = parse_int(val, heal_threshold_pct);
+            else if (key == "auto_mana") auto_mana = parse_bool(val, auto_mana);
+            else if (key == "mana_threshold_pct") mana_threshold_pct = parse_int(val, mana_threshold_pct);
+            else if (key == "stop_on_death") stop_on_death = parse_bool(val, stop_on_death);
+            else if (key == "enable_beep") enable_beep = parse_bool(val, enable_beep);
+        }
+        if (section.empty() || section == "offsets") {
+            if (key == "base") offsets.base = parse_uintptr(val, offsets.base);
+            else if (key == "char_struct") offsets.char_struct = parse_uintptr(val, offsets.char_struct);
+            else if (key == "target") offsets.target = parse_uintptr(val, offsets.target);
+            else if (key == "hp") offsets.hp = parse_uintptr(val, offsets.hp);
+            else if (key == "max_hp") offsets.max_hp = parse_uintptr(val, offsets.max_hp);
+            else if (key == "mp") offsets.mp = parse_uintptr(val, offsets.mp);
+            else if (key == "max_mp") offsets.max_mp = parse_uintptr(val, offsets.max_mp);
+            else if (key == "money") offsets.money = parse_uintptr(val, offsets.money);
+            else if (key == "exp") offsets.exp = parse_uintptr(val, offsets.exp);
+            else if (key == "max_exp") offsets.max_exp = parse_uintptr(val, offsets.max_exp);
+            else if (key == "level") offsets.level = parse_uintptr(val, offsets.level);
+            else if (key == "pos_x") offsets.pos_x = parse_uintptr(val, offsets.pos_x);
+            else if (key == "pos_y") offsets.pos_y = parse_uintptr(val, offsets.pos_y);
+            else if (key == "pos_z") offsets.pos_z = parse_uintptr(val, offsets.pos_z);
+        }
+    }
+
+    return true;
+}
+
+bool BotConfig::save_default(const std::string& path) const {
+    std::ofstream out(path);
+    if (!out.is_open()) {
+        return false;
+    }
+
+    out << "# Consolidated Perfect World Bot Configuration (pwbot2_64 + PwK)\n\n"
+        << "[client]\n"
+        << "window_title = " << window_title << "\n"
+        << "window_class = " << window_class << "\n"
+        << "process_name = " << process_name << "\n"
+        << "fallback_process_name = " << fallback_process_name << "\n"
+        << "moblist_file = " << moblist_file << "\n"
+        << "trivia_trigger = " << trivia_trigger << "\n\n"
+        << "[hotkeys]\n"
+        << "# Virtual-Key codes (hex or decimal)\n"
+        << "key_target = 0x09        # VK_TAB\n"
+        << "key_attack = 0x70        # VK_F1\n"
+        << "key_loot = 0x77          # VK_F8\n"
+        << "key_heal_pot = 0x31      # '1'\n"
+        << "key_mana_pot = 0x32      # '2'\n"
+        << "key_stop = 0x23          # VK_END\n\n"
+        << "[bot]\n"
+        << "common_delay_ms = " << common_delay_ms << "\n"
+        << "key_hold_ms = " << key_hold_ms << "\n"
+        << "loot_iterations = " << loot_iterations << "\n"
+        << "stuck_timeout_sec = " << stuck_timeout_sec << "\n"
+        << "kill_milestone = " << kill_milestone << "\n"
+        << "use_post_message = " << (use_post_message ? "true" : "false") << "\n"
+        << "auto_heal = " << (auto_heal ? "true" : "false") << "\n"
+        << "heal_threshold_pct = " << heal_threshold_pct << "\n"
+        << "auto_mana = " << (auto_mana ? "true" : "false") << "\n"
+        << "mana_threshold_pct = " << mana_threshold_pct << "\n"
+        << "stop_on_death = " << (stop_on_death ? "true" : "false") << "\n"
+        << "enable_beep = " << (enable_beep ? "true" : "false") << "\n\n"
+        << "[offsets]\n"
+        << "# Default PW 1.6.x x64 offsets (from pwbot2_64-main; update per server)\n"
+        << "base = 0xAC2D58\n"
+        << "char_struct = 0x68\n"
+        << "target = 0x70C\n"
+        << "hp = 0x62C\n"
+        << "max_hp = 0x688\n"
+        << "mp = 0x630\n"
+        << "max_mp = 0x68C\n"
+        << "money = 0x710\n"
+        << "exp = 0x634\n"
+        << "max_exp = 0x634\n"
+        << "level = 0x624\n"
+        << "pos_x = 0x50\n"
+        << "pos_y = 0x54\n"
+        << "pos_z = 0x58\n";
+
+    return true;
+}

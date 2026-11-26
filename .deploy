@@ -1,0 +1,6 @@
+TARGET=pwi-bot
+CHANNEL=stable
+ARCHITECTURE=x64
+BUILD_SCRIPT=src/build.bat
+BINARY=pwi-bot.exe
+STATUS=ready
