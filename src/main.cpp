@@ -1,4 +1,5 @@
 #include <cmath>
+#include <cstdio>
 #include <iostream>
 #include <string>
 
@@ -14,18 +15,25 @@ namespace {
 int run_self_test(const std::string& config_path) {
     logger::info("Running pwi-bot consolidated self-test...");
 
-    // 1. Config load test
+    // 1. Config load + loot priority + friendly VK parsing test
     BotConfig cfg;
-    if (!cfg.load_from_file(config_path) || cfg.offsets.pointer_chain.empty()) {
+    if (!cfg.load_from_file(config_path) || cfg.offsets.pointer_chain.empty() || cfg.attack_keys.empty()) {
         logger::error("Self-test failed: could not load " + config_path);
         return 1;
     }
-    logger::success("Config loaded (" + config_path + ") | Base offset: 0x" +
-                    [&]() {
-                        char buf[32]{};
-                        std::snprintf(buf, sizeof(buf), "%llX", static_cast<unsigned long long>(cfg.offsets.base));
-                        return std::string(buf);
-                    }() + " | Chain depth: " + std::to_string(cfg.offsets.pointer_chain.size()));
+    if (BotConfig::parse_vk("F8", 0) != 0x77 || BotConfig::parse_vk("ESC", 0) != 0x1B ||
+        BotConfig::vk_name(0x77) != "F8" || BotConfig::vk_name(0x09) != "TAB") {
+        logger::error("Self-test failed: VK parser/formatter mismatch.");
+        return 1;
+    }
+    if (!cfg.clear_target_before_loot || cfg.pre_loot_delay_ms <= 0 || cfg.loot_delay_ms <= 0) {
+        logger::error("Self-test failed: loot priority defaults invalid.");
+        return 1;
+    }
+    logger::success("Config loaded (" + config_path + ") | Loot=" + BotConfig::vk_name(cfg.key_loot) +
+                    " (clear=" + BotConfig::vk_name(cfg.key_clear_target) +
+                    ", pre=" + std::to_string(cfg.pre_loot_delay_ms) + "ms, tap=" +
+                    std::to_string(cfg.loot_delay_ms) + "ms, mode=" + cfg.input_mode + ")");
 
     // 2. Vector3 math test (PwK-main)
     const Vector3 a(0.0f, 0.0f, 0.0f);
@@ -60,9 +68,9 @@ int run_self_test(const std::string& config_path) {
 }
 
 void print_banner() {
-    std::cout << "=====================================================\n"
-              << "  PWI-BOT (Consolidated: pwbot2_64-main + PwK-main)  \n"
-              << "=====================================================\n";
+    std::cout << "=========================================================\n"
+              << "  PWI-BOT v2.2 (Consolidated: pwbot2_64-main + PwK-main) \n"
+              << "=========================================================\n";
 }
 
 } // namespace
@@ -103,6 +111,7 @@ int main(int argc, char* argv[]) {
 
     PWIBot bot(config);
     bot.attach();
+    bot.print_active_settings();
 
     int choice = -1;
     while (choice != 0) {
@@ -110,11 +119,13 @@ int main(int argc, char* argv[]) {
                                      ? "Full Memory Mode"
                                      : (bot.has_window() ? "Window-Only (Macro) Mode" : "Not Attached");
         std::cout << "\n--- Main Menu [" << mode_label << "] ---\n"
-                  << "1. Start Consolidated Auto-Farm (TAB/F1/F8 + Stuck Recovery + Death Guard)\n"
+                  << "1. Start Consolidated Auto-Farm (Loot Priority + Rotation + Pause/Stop)\n"
                   << "2. Live Character Stats Monitor\n"
                   << "3. Moblist Manager (load/record moblist.dat)\n"
                   << "4. Anti-Bot Math Trivia Solver (tinyexpr)\n"
                   << "5. Re-attach to Perfect World Client\n"
+                  << "6. Reload config.ini & Show Active Settings\n"
+                  << "7. Test Loot Priority Sweep (verify pickup key in-game)\n"
                   << "0. Exit\n"
                   << "Select option: ";
 
@@ -139,6 +150,20 @@ int main(int argc, char* argv[]) {
                 break;
             case 5:
                 bot.attach();
+                break;
+            case 6: {
+                BotConfig reloaded;
+                if (reloaded.load_from_file(config_path)) {
+                    bot.update_config(reloaded);
+                    logger::success("Reloaded " + config_path);
+                    bot.print_active_settings();
+                } else {
+                    logger::error("Failed to reload " + config_path);
+                }
+                break;
+            }
+            case 7:
+                bot.run_loot_sweep_test();
                 break;
             case 0:
                 logger::info("Exiting pwi-bot.");

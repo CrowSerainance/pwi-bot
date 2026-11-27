@@ -1,8 +1,10 @@
-# Release Notes — pwi-bot (v2.0.0-consolidated)
+# Release Notes — pwi-bot (v2.2.0-consolidated)
 
-- **Consolidated Sources**: Merged `pwbot2_64-main` (64-bit external bot) and `PwK-main` (auto-farming safety, stuck recovery, color logging, `Vector3`, `tinyexpr` auto-trivia solver) into one program (`pwi-bot.exe`) with a single `src/` folder.
-- **Improvements**:
-  - Runtime-editable `config.ini` for server offsets, window title/class/process fallback, hotkeys, and delays.
-  - Background-friendly `PostMessage` key input with scan codes and configurable fallback.
-  - Safe zero-division guards on HP/MP percentages, fixed timestamp formatting, and leak-free `tinyexpr` trivia parsing.
-  - Built-in `--self-test` and `--trivia` CLI verification modes.
+- **Loot Priority Overhaul**:
+  - Clears active/lingering mob targets (`ESC` / `key_clear_target`) before looting so nearby mobs don't hijack the character away from drops.
+  - Added dedicated `[loot]` timing controls (`pre_loot_delay_ms`, `loot_delay_ms`, `post_loot_delay_ms`, `loot_iterations`, `loot_before_first_target`) so drops land and pickup animations complete before pressing `TAB`.
+  - Added Menu **Option 7: Test Loot Priority Sweep** for one-click in-game verification.
+- **Control & Input Polish**:
+  - Added interruptible `smart_sleep()` with instant tap **Pause/Resume (`F9`)** and instant **Stop (`END`)**.
+  - Added configurable `input_mode` (`postmessage`, `sendmessage`, `sendinput`) with proper extended-key scan codes.
+  - Added multi-skill rotation (`attack_keys = F1, F2, ...`), friendly key names in `config.ini`, optional periodic Macro Mode heal/mana/buff cycles, and Menu **Option 6: Reload `config.ini`**.

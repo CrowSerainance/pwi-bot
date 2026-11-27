@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <fstream>
 #include <sstream>
 
@@ -22,6 +23,13 @@ std::string trim(const std::string& s) {
 std::string to_lower(std::string s) {
     std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
         return static_cast<char>(std::tolower(c));
+    });
+    return s;
+}
+
+std::string to_upper(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
+        return static_cast<char>(std::toupper(c));
     });
     return s;
 }
@@ -65,13 +73,75 @@ std::vector<uintptr_t> parse_chain(const std::string& v, const std::vector<uintp
     return result.empty() ? fallback : result;
 }
 
+std::vector<int> parse_vk_list(const std::string& v, const std::vector<int>& fallback) {
+    std::vector<int> result;
+    std::stringstream ss(v);
+    std::string token;
+    while (std::getline(ss, token, ',')) {
+        const std::string cleaned = trim(token);
+        if (cleaned.empty()) continue;
+        const int vk = BotConfig::parse_vk(cleaned, -1);
+        if (vk > 0) {
+            result.push_back(vk);
+        }
+    }
+    return result.empty() ? fallback : result;
+}
+
 } // namespace
+
+int BotConfig::parse_vk(const std::string& token, int fallback) {
+    const std::string up = to_upper(trim(token));
+    if (up.empty()) return fallback;
+
+    if (up == "TAB" || up == "VK_TAB") return 0x09;
+    if (up == "ESC" || up == "ESCAPE" || up == "VK_ESCAPE") return 0x1B;
+    if (up == "SPACE" || up == "VK_SPACE") return 0x20;
+    if (up == "END" || up == "VK_END") return 0x23;
+    if (up == "HOME" || up == "VK_HOME") return 0x24;
+    if (up == "PAUSE" || up == "VK_PAUSE") return 0x13;
+    if (up == "ENTER" || up == "RETURN" || up == "VK_RETURN") return 0x0D;
+
+    if (up.size() >= 2 && up[0] == 'F' && std::isdigit(static_cast<unsigned char>(up[1]))) {
+        const int fn = parse_int(up.substr(1), 0);
+        if (fn >= 1 && fn <= 12) return 0x6F + fn;
+    }
+    if (up.size() >= 5 && up.rfind("VK_F", 0) == 0) {
+        const int fn = parse_int(up.substr(4), 0);
+        if (fn >= 1 && fn <= 12) return 0x6F + fn;
+    }
+    if (up.size() == 1 && std::isalnum(static_cast<unsigned char>(up[0]))) {
+        return static_cast<int>(up[0]);
+    }
+
+    return parse_int(up, fallback);
+}
+
+std::string BotConfig::vk_name(int vk) {
+    if (vk == 0x09) return "TAB";
+    if (vk == 0x1B) return "ESC";
+    if (vk == 0x20) return "SPACE";
+    if (vk == 0x23) return "END";
+    if (vk == 0x24) return "HOME";
+    if (vk == 0x13) return "PAUSE";
+    if (vk == 0x0D) return "ENTER";
+    if (vk >= 0x70 && vk <= 0x7B) return "F" + std::to_string(vk - 0x6F);
+    if ((vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z')) {
+        return std::string(1, static_cast<char>(vk));
+    }
+    char buf[16]{};
+    std::snprintf(buf, sizeof(buf), "0x%02X", vk);
+    return std::string(buf);
+}
 
 bool BotConfig::load_from_file(const std::string& path) {
     std::ifstream in(path);
     if (!in.is_open()) {
         return false;
     }
+
+    bool attack_keys_explicit = false;
+    bool attack_delay_explicit = false;
 
     std::string section;
     std::string line;
@@ -103,21 +173,43 @@ bool BotConfig::load_from_file(const std::string& path) {
             else if (key == "trivia_trigger") trivia_trigger = val;
         }
         if (section.empty() || section == "hotkeys") {
-            if (key == "key_target") key_target = parse_int(val, key_target);
-            else if (key == "key_attack") key_attack = parse_int(val, key_attack);
-            else if (key == "key_loot") key_loot = parse_int(val, key_loot);
-            else if (key == "key_heal_pot") key_heal_pot = parse_int(val, key_heal_pot);
-            else if (key == "key_mana_pot") key_mana_pot = parse_int(val, key_mana_pot);
-            else if (key == "key_stop") key_stop = parse_int(val, key_stop);
+            if (key == "key_target") key_target = parse_vk(val, key_target);
+            else if (key == "key_clear_target") key_clear_target = parse_vk(val, key_clear_target);
+            else if (key == "key_attack") key_attack = parse_vk(val, key_attack);
+            else if (key == "attack_keys") {
+                attack_keys = parse_vk_list(val, attack_keys);
+                attack_keys_explicit = true;
+            }
+            else if (key == "key_loot") key_loot = parse_vk(val, key_loot);
+            else if (key == "key_heal_pot") key_heal_pot = parse_vk(val, key_heal_pot);
+            else if (key == "key_mana_pot") key_mana_pot = parse_vk(val, key_mana_pot);
+            else if (key == "key_buff") key_buff = parse_vk(val, key_buff);
+            else if (key == "key_pause") key_pause = parse_vk(val, key_pause);
+            else if (key == "key_stop") key_stop = parse_vk(val, key_stop);
         }
-        if (section.empty() || section == "bot") {
+        if (section.empty() || section == "bot" || section == "loot") {
             if (key == "common_delay_ms") common_delay_ms = parse_int(val, common_delay_ms);
+            else if (key == "attack_delay_ms") {
+                attack_delay_ms = parse_int(val, attack_delay_ms);
+                attack_delay_explicit = true;
+            }
+            else if (key == "pre_loot_delay_ms") pre_loot_delay_ms = parse_int(val, pre_loot_delay_ms);
+            else if (key == "loot_delay_ms") loot_delay_ms = parse_int(val, loot_delay_ms);
+            else if (key == "post_loot_delay_ms") post_loot_delay_ms = parse_int(val, post_loot_delay_ms);
             else if (key == "key_hold_ms") key_hold_ms = parse_int(val, key_hold_ms);
             else if (key == "loot_iterations") loot_iterations = parse_int(val, loot_iterations);
+            else if (key == "clear_target_before_loot") clear_target_before_loot = parse_bool(val, clear_target_before_loot);
+            else if (key == "loot_before_first_target") loot_before_first_target = parse_bool(val, loot_before_first_target);
             else if (key == "macro_attack_hits") macro_attack_hits = parse_int(val, macro_attack_hits);
+            else if (key == "macro_heal_every_cycles") macro_heal_every_cycles = parse_int(val, macro_heal_every_cycles);
+            else if (key == "macro_mana_every_cycles") macro_mana_every_cycles = parse_int(val, macro_mana_every_cycles);
+            else if (key == "macro_buff_every_cycles") macro_buff_every_cycles = parse_int(val, macro_buff_every_cycles);
             else if (key == "stuck_timeout_sec") stuck_timeout_sec = parse_int(val, stuck_timeout_sec);
             else if (key == "kill_milestone") kill_milestone = parse_int(val, kill_milestone);
-            else if (key == "use_post_message") use_post_message = parse_bool(val, use_post_message);
+            else if (key == "input_mode") input_mode = to_lower(val);
+            else if (key == "use_post_message") {
+                input_mode = parse_bool(val, true) ? "postmessage" : "sendmessage";
+            }
             else if (key == "allow_macro_fallback") allow_macro_fallback = parse_bool(val, allow_macro_fallback);
             else if (key == "auto_heal") auto_heal = parse_bool(val, auto_heal);
             else if (key == "heal_threshold_pct") heal_threshold_pct = parse_int(val, heal_threshold_pct);
@@ -145,6 +237,13 @@ bool BotConfig::load_from_file(const std::string& path) {
         }
     }
 
+    if (!attack_keys_explicit) {
+        attack_keys = {key_attack};
+    }
+    if (!attack_delay_explicit) {
+        attack_delay_ms = common_delay_ms;
+    }
+
     return true;
 }
 
@@ -163,31 +262,48 @@ bool BotConfig::save_default(const std::string& path) const {
         << "moblist_file = " << moblist_file << "\n"
         << "trivia_trigger = " << trivia_trigger << "\n\n"
         << "[hotkeys]\n"
-        << "# Virtual-Key codes (hex or decimal)\n"
-        << "key_target = 0x09        # VK_TAB\n"
-        << "key_attack = 0x70        # VK_F1\n"
-        << "key_loot = 0x77          # VK_F8\n"
-        << "key_heal_pot = 0x31      # '1'\n"
-        << "key_mana_pot = 0x32      # '2'\n"
-        << "key_stop = 0x23          # VK_END\n\n"
+        << "# Friendly key names (TAB, ESC, F1-F12, 0-9, A-Z, END) or hex VK codes\n"
+        << "key_target = TAB\n"
+        << "key_clear_target = ESC\n"
+        << "attack_keys = F1         # Comma-separated rotation, e.g. F1, F2, F3\n"
+        << "key_loot = F8            # Put the in-game Pickup action on this hotbar key\n"
+        << "key_heal_pot = 1\n"
+        << "key_mana_pot = 2\n"
+        << "key_buff = F5\n"
+        << "key_pause = F9           # Tap to pause/resume\n"
+        << "key_stop = END           # Tap to stop immediately\n\n"
+        << "[loot]\n"
+        << "# Loot-priority tuning so drops are picked up before targeting the next mob\n"
+        << "clear_target_before_loot = true\n"
+        << "loot_before_first_target = false\n"
+        << "pre_loot_delay_ms = 800\n"
+        << "loot_delay_ms = 750\n"
+        << "post_loot_delay_ms = 350\n"
+        << "loot_iterations = 6\n\n"
         << "[bot]\n"
-        << "common_delay_ms = " << common_delay_ms << "\n"
-        << "key_hold_ms = " << key_hold_ms << "\n"
-        << "loot_iterations = " << loot_iterations << "\n"
-        << "macro_attack_hits = " << macro_attack_hits << "\n"
-        << "stuck_timeout_sec = " << stuck_timeout_sec << "\n"
-        << "kill_milestone = " << kill_milestone << "\n"
-        << "use_post_message = " << (use_post_message ? "true" : "false") << "\n"
-        << "allow_macro_fallback = " << (allow_macro_fallback ? "true" : "false") << "\n"
-        << "auto_heal = " << (auto_heal ? "true" : "false") << "\n"
-        << "heal_threshold_pct = " << heal_threshold_pct << "\n"
-        << "auto_mana = " << (auto_mana ? "true" : "false") << "\n"
-        << "mana_threshold_pct = " << mana_threshold_pct << "\n"
-        << "stop_on_death = " << (stop_on_death ? "true" : "false") << "\n"
-        << "enable_beep = " << (enable_beep ? "true" : "false") << "\n\n"
+        << "# input_mode: postmessage (background), sendmessage, or sendinput (foreground hardware)\n"
+        << "input_mode = postmessage\n"
+        << "key_hold_ms = 15\n"
+        << "common_delay_ms = 400\n"
+        << "attack_delay_ms = 450\n"
+        << "macro_attack_hits = 6\n"
+        << "macro_heal_every_cycles = 0\n"
+        << "macro_mana_every_cycles = 0\n"
+        << "macro_buff_every_cycles = 0\n"
+        << "stuck_timeout_sec = 60\n"
+        << "kill_milestone = 50\n"
+        << "allow_macro_fallback = true\n"
+        << "auto_heal = false\n"
+        << "heal_threshold_pct = 55\n"
+        << "auto_mana = false\n"
+        << "mana_threshold_pct = 35\n"
+        << "stop_on_death = true\n"
+        << "enable_beep = true\n\n"
         << "[offsets]\n"
-        << "# Default PW 1.6.x x64 offsets (from pwbot2_64-main; update per server)\n"
-        << "# Supports multi-level chains, e.g. pointer_chain = 0x1C, 0x40 (PwK style)\n"
+        << "# Default PW 1.6.x x64 offsets (from pwbot2_64-main; update per server/patch).\n"
+        << "# Supports multi-level pointer chains:\n"
+        << "#   - pwbot2_64-main (2-level): base = 0xAC2D58, pointer_chain = 0x68\n"
+        << "#   - PwK-main (3-level 32-bit): base = 0x843540, pointer_chain = 0x1C, 0x40\n"
         << "base = 0xAC2D58\n"
         << "pointer_chain = 0x68\n"
         << "target = 0x70C\n"

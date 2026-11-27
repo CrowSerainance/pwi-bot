@@ -32,25 +32,42 @@ struct BotConfig {
     std::string fallback_process_name = "elementclient.exe";
     std::string moblist_file = "moblist.dat";
 
-    // Hotkeys (Windows virtual key codes)
-    int key_target = 0x09;       // VK_TAB
-    int key_attack = 0x70;       // VK_F1
-    int key_loot = 0x77;         // VK_F8
-    int key_heal_pot = 0x31;     // '1'
-    int key_mana_pot = 0x32;     // '2'
-    int key_stop = 0x23;         // VK_END
+    // Hotkeys (Windows virtual key codes or friendly names like TAB, F1, F8, ESC, END, 1-9)
+    int key_target = 0x09;         // VK_TAB
+    int key_clear_target = 0x1B;   // VK_ESCAPE (clears mob target before looting)
+    int key_attack = 0x70;         // VK_F1
+    std::vector<int> attack_keys = {0x70}; // Skill rotation (defaults to F1)
+    int key_loot = 0x77;           // VK_F8 (bind Pickup action to this slot in-game)
+    int key_heal_pot = 0x31;       // '1'
+    int key_mana_pot = 0x32;       // '2'
+    int key_buff = 0x74;           // VK_F5 (optional self-buff)
+    int key_pause = 0x78;          // VK_F9 (tap to pause/resume)
+    int key_stop = 0x23;           // VK_END (tap to stop immediately)
 
-    // Timings & behavior
-    int common_delay_ms = 400;
+    // Input transport: "postmessage" (background-friendly), "sendmessage", or "sendinput" (foreground hardware)
+    std::string input_mode = "postmessage";
     int key_hold_ms = 15;
-    int loot_iterations = 5;
-    int macro_attack_hits = 8;   // Used in Window-Only (Macro) Mode when memory offsets are unavailable
+
+    // Combat & Loot Priority timings
+    int common_delay_ms = 400;
+    int attack_delay_ms = 450;
+    int pre_loot_delay_ms = 800;     // Wait for drops to hit ground before looting
+    int loot_delay_ms = 750;         // Time between each pickup tap so character finishes walking/looting
+    int post_loot_delay_ms = 350;    // Brief settle after looting before targeting next mob
+    int loot_iterations = 6;         // Pickup taps per kill/cycle
+    bool clear_target_before_loot = true;
+    bool loot_before_first_target = false; // Optional loot sweep before acquiring next mob
+
+    // Macro Mode & recovery
+    int macro_attack_hits = 6;
+    int macro_heal_every_cycles = 0; // 0 = disabled
+    int macro_mana_every_cycles = 0; // 0 = disabled
+    int macro_buff_every_cycles = 0; // 0 = disabled
     int stuck_timeout_sec = 60;
     int kill_milestone = 50;
-    bool use_post_message = true;
     bool allow_macro_fallback = true;
 
-    // Safety & consumables
+    // Safety & consumables (Full Memory Mode)
     bool auto_heal = false;
     int heal_threshold_pct = 55;
     bool auto_mana = false;
@@ -65,4 +82,7 @@ struct BotConfig {
 
     bool load_from_file(const std::string& path);
     bool save_default(const std::string& path) const;
+
+    static int parse_vk(const std::string& token, int fallback);
+    static std::string vk_name(int vk);
 };
