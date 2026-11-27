@@ -16,7 +16,7 @@ int run_self_test(const std::string& config_path) {
 
     // 1. Config load test
     BotConfig cfg;
-    if (!cfg.load_from_file(config_path)) {
+    if (!cfg.load_from_file(config_path) || cfg.offsets.pointer_chain.empty()) {
         logger::error("Self-test failed: could not load " + config_path);
         return 1;
     }
@@ -25,7 +25,7 @@ int run_self_test(const std::string& config_path) {
                         char buf[32]{};
                         std::snprintf(buf, sizeof(buf), "%llX", static_cast<unsigned long long>(cfg.offsets.base));
                         return std::string(buf);
-                    }());
+                    }() + " | Chain depth: " + std::to_string(cfg.offsets.pointer_chain.size()));
 
     // 2. Vector3 math test (PwK-main)
     const Vector3 a(0.0f, 0.0f, 0.0f);
@@ -106,7 +106,10 @@ int main(int argc, char* argv[]) {
 
     int choice = -1;
     while (choice != 0) {
-        std::cout << "\n--- Main Menu ---\n"
+        const char* mode_label = bot.has_memory()
+                                     ? "Full Memory Mode"
+                                     : (bot.has_window() ? "Window-Only (Macro) Mode" : "Not Attached");
+        std::cout << "\n--- Main Menu [" << mode_label << "] ---\n"
                   << "1. Start Consolidated Auto-Farm (TAB/F1/F8 + Stuck Recovery + Death Guard)\n"
                   << "2. Live Character Stats Monitor\n"
                   << "3. Moblist Manager (load/record moblist.dat)\n"

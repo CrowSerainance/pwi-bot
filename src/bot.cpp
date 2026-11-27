@@ -14,12 +14,12 @@ PWIBot::PWIBot(BotConfig config)
       trivia_(config_.trivia_trigger) {}
 
 bool PWIBot::attach() {
-    if (!memory_.attach(config_)) {
-        return false;
+    const bool ok = memory_.attach(config_);
+    if (memory_.has_window()) {
+        input_.set_window(memory_.window());
+        input_.set_mode(config_.use_post_message, config_.key_hold_ms);
     }
-    input_.set_window(memory_.window());
-    input_.set_mode(config_.use_post_message, config_.key_hold_ms);
-    return true;
+    return ok;
 }
 
 void PWIBot::stop() {
@@ -65,13 +65,70 @@ void PWIBot::check_consumables(const CharacterStats& s) const {
     }
 }
 
+void PWIBot::run_macro_farm() {
+    logger::success("Auto-Farm started in Window-Only (Macro) Mode. Hold END to stop.");
+    logger::info("Cycle: TAB -> " + std::to_string(config_.macro_attack_hits) +
+                 "x F1 -> " + std::to_string(config_.loot_iterations) + "x F8.");
+    running_.store(true);
+    unsigned int cycles = 0;
+
+    while (running_.load() && memory_.has_window()) {
+        if ((GetAsyncKeyState(config_.key_stop) & 0x8000) != 0) {
+            logger::warn("Stop hotkey pressed. Halting Macro Auto-Farm.");
+            running_.store(false);
+            break;
+        }
+
+        // Target next nearby mob
+        input_.tap_key(static_cast<BYTE>(config_.key_target));
+        Sleep(static_cast<DWORD>(config_.common_delay_ms));
+
+        // Attack cycle
+        const int hits = config_.macro_attack_hits > 0 ? config_.macro_attack_hits : 6;
+        for (int i = 0; i < hits && running_.load(); ++i) {
+            if ((GetAsyncKeyState(config_.key_stop) & 0x8000) != 0) {
+                running_.store(false);
+                break;
+            }
+            input_.tap_key(static_cast<BYTE>(config_.key_attack));
+            Sleep(static_cast<DWORD>(config_.common_delay_ms));
+        }
+
+        if (!running_.load()) break;
+
+        // Collect loot
+        collect_loot();
+
+        ++cycles;
+        logger::info("Macro cycle #" + std::to_string(cycles) + " completed.");
+        if (config_.kill_milestone > 0 && (cycles % static_cast<unsigned int>(config_.kill_milestone)) == 0) {
+            logger::purple("Milestone: " + std::to_string(cycles) + " macro cycles completed!");
+            alert_beep(1, 528, 150);
+        }
+    }
+
+    if (!memory_.has_window()) {
+        logger::warn("Game window closed. Stopping Macro Auto-Farm.");
+    }
+    logger::info("Macro Auto-Farm stopped after " + std::to_string(cycles) + " cycles.");
+}
+
 void PWIBot::run_auto_farm() {
-    if (!is_attached()) {
-        logger::error("Cannot start Auto-Farm: client is not attached.");
+    if (!has_window()) {
+        logger::error("Cannot start Auto-Farm: Perfect World window not found. Select Option 5 to attach.");
         return;
     }
 
-    logger::success("Auto-Farm started. Hold END (or configured stop key) to stop.");
+    if (!has_memory()) {
+        if (config_.allow_macro_fallback) {
+            run_macro_farm();
+        } else {
+            logger::error("Memory offsets unresolved and allow_macro_fallback=false in config.ini.");
+        }
+        return;
+    }
+
+    logger::success("Auto-Farm started in Full Memory Mode. Hold END (or configured stop key) to stop.");
     running_.store(true);
 
     while (running_.load()) {
@@ -162,8 +219,8 @@ void PWIBot::run_auto_farm() {
 }
 
 void PWIBot::monitor_character_stats() {
-    if (!is_attached()) {
-        logger::error("Cannot monitor stats: client is not attached.");
+    if (!has_memory()) {
+        logger::error("Live Character Stats require resolved [offsets] in config.ini for your server.");
         return;
     }
 
@@ -194,8 +251,9 @@ void PWIBot::manage_moblist() {
         }
     }
 
-    if (!is_attached()) {
-        logger::warn("No existing " + config_.moblist_file + " and client is not attached to record targets.");
+    if (!has_memory()) {
+        logger::warn("No existing " + config_.moblist_file +
+                     " and memory offsets are not resolved to record target IDs.");
         return;
     }
 

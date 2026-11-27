@@ -14,7 +14,9 @@ public:
     explicit PWIBot(BotConfig config);
 
     bool attach();
-    bool is_attached() const { return memory_.is_attached(); }
+    bool has_window() const { return memory_.has_window(); }
+    bool has_memory() const { return memory_.has_memory(); }
+    bool is_attached() const { return memory_.has_memory() || (config_.allow_macro_fallback && memory_.has_window()); }
 
     void run_auto_farm();
     void stop();
@@ -26,6 +28,7 @@ public:
     unsigned int total_kills() const { return total_kills_; }
 
 private:
+    void run_macro_farm();
     void collect_loot() const;
     void check_consumables(const CharacterStats& s) const;
     void alert_beep(int count, DWORD freq = 432, DWORD dur_ms = 200) const;

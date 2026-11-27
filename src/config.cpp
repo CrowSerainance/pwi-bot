@@ -49,6 +49,22 @@ uintptr_t parse_uintptr(const std::string& v, uintptr_t fallback) {
     }
 }
 
+std::vector<uintptr_t> parse_chain(const std::string& v, const std::vector<uintptr_t>& fallback) {
+    std::vector<uintptr_t> result;
+    std::stringstream ss(v);
+    std::string token;
+    while (std::getline(ss, token, ',')) {
+        const std::string cleaned = trim(token);
+        if (cleaned.empty()) continue;
+        try {
+            result.push_back(static_cast<uintptr_t>(std::stoull(cleaned, nullptr, 0)));
+        } catch (...) {
+            return fallback;
+        }
+    }
+    return result.empty() ? fallback : result;
+}
+
 } // namespace
 
 bool BotConfig::load_from_file(const std::string& path) {
@@ -98,9 +114,11 @@ bool BotConfig::load_from_file(const std::string& path) {
             if (key == "common_delay_ms") common_delay_ms = parse_int(val, common_delay_ms);
             else if (key == "key_hold_ms") key_hold_ms = parse_int(val, key_hold_ms);
             else if (key == "loot_iterations") loot_iterations = parse_int(val, loot_iterations);
+            else if (key == "macro_attack_hits") macro_attack_hits = parse_int(val, macro_attack_hits);
             else if (key == "stuck_timeout_sec") stuck_timeout_sec = parse_int(val, stuck_timeout_sec);
             else if (key == "kill_milestone") kill_milestone = parse_int(val, kill_milestone);
             else if (key == "use_post_message") use_post_message = parse_bool(val, use_post_message);
+            else if (key == "allow_macro_fallback") allow_macro_fallback = parse_bool(val, allow_macro_fallback);
             else if (key == "auto_heal") auto_heal = parse_bool(val, auto_heal);
             else if (key == "heal_threshold_pct") heal_threshold_pct = parse_int(val, heal_threshold_pct);
             else if (key == "auto_mana") auto_mana = parse_bool(val, auto_mana);
@@ -110,7 +128,8 @@ bool BotConfig::load_from_file(const std::string& path) {
         }
         if (section.empty() || section == "offsets") {
             if (key == "base") offsets.base = parse_uintptr(val, offsets.base);
-            else if (key == "char_struct") offsets.char_struct = parse_uintptr(val, offsets.char_struct);
+            else if (key == "pointer_chain") offsets.pointer_chain = parse_chain(val, offsets.pointer_chain);
+            else if (key == "char_struct") offsets.pointer_chain = {parse_uintptr(val, 0x68)};
             else if (key == "target") offsets.target = parse_uintptr(val, offsets.target);
             else if (key == "hp") offsets.hp = parse_uintptr(val, offsets.hp);
             else if (key == "max_hp") offsets.max_hp = parse_uintptr(val, offsets.max_hp);
@@ -155,9 +174,11 @@ bool BotConfig::save_default(const std::string& path) const {
         << "common_delay_ms = " << common_delay_ms << "\n"
         << "key_hold_ms = " << key_hold_ms << "\n"
         << "loot_iterations = " << loot_iterations << "\n"
+        << "macro_attack_hits = " << macro_attack_hits << "\n"
         << "stuck_timeout_sec = " << stuck_timeout_sec << "\n"
         << "kill_milestone = " << kill_milestone << "\n"
         << "use_post_message = " << (use_post_message ? "true" : "false") << "\n"
+        << "allow_macro_fallback = " << (allow_macro_fallback ? "true" : "false") << "\n"
         << "auto_heal = " << (auto_heal ? "true" : "false") << "\n"
         << "heal_threshold_pct = " << heal_threshold_pct << "\n"
         << "auto_mana = " << (auto_mana ? "true" : "false") << "\n"
@@ -166,8 +187,9 @@ bool BotConfig::save_default(const std::string& path) const {
         << "enable_beep = " << (enable_beep ? "true" : "false") << "\n\n"
         << "[offsets]\n"
         << "# Default PW 1.6.x x64 offsets (from pwbot2_64-main; update per server)\n"
+        << "# Supports multi-level chains, e.g. pointer_chain = 0x1C, 0x40 (PwK style)\n"
         << "base = 0xAC2D58\n"
-        << "char_struct = 0x68\n"
+        << "pointer_chain = 0x68\n"
         << "target = 0x70C\n"
         << "hp = 0x62C\n"
         << "max_hp = 0x688\n"

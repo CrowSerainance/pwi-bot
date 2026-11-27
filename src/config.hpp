@@ -2,11 +2,15 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 struct BotOffsets {
-    // External 64-bit offsets (origin: pwbot2_64-main)
+    // Base static offset from main module (e.g., elementclient_64.exe / elementclient.exe)
     uintptr_t base = 0xAC2D58;
-    uintptr_t char_struct = 0x68;
+    // Multi-level pointer chain to character struct (e.g., {0x68} for pwbot2_64, {0x1C, 0x40} for PwK/3-level)
+    std::vector<uintptr_t> pointer_chain = {0x68};
+
+    // Character structure field offsets
     uintptr_t target = 0x70C;
     uintptr_t hp = 0x62C;
     uintptr_t max_hp = 0x688;
@@ -19,24 +23,13 @@ struct BotOffsets {
     uintptr_t pos_x = 0x50;
     uintptr_t pos_y = 0x54;
     uintptr_t pos_z = 0x58;
-
-    // Internal 32-bit reference offsets (origin: PwK-main)
-    uintptr_t pwk_game = 0x843540;
-    uintptr_t pwk_game_run = 0x1C;
-    uintptr_t pwk_ui_manager = 0x28;
-    uintptr_t pwk_game_ui_man = 0x0C;
-    uintptr_t pwk_game_session = 0x94;
-    uintptr_t pwk_world = 0x24;
-    uintptr_t pwk_player_man = 0x3C;
-    uintptr_t pwk_npc_manager = 0x30;
-    uintptr_t pwk_host_player = 0x40;
 };
 
 struct BotConfig {
     std::string window_title = "Perfect World";
     std::string window_class = "ElementClient Window";
     std::string process_name = "elementclient_64.exe";
-    std::string fallback_process_name = "ElementClient.exe";
+    std::string fallback_process_name = "elementclient.exe";
     std::string moblist_file = "moblist.dat";
 
     // Hotkeys (Windows virtual key codes)
@@ -51,9 +44,11 @@ struct BotConfig {
     int common_delay_ms = 400;
     int key_hold_ms = 15;
     int loot_iterations = 5;
+    int macro_attack_hits = 8;   // Used in Window-Only (Macro) Mode when memory offsets are unavailable
     int stuck_timeout_sec = 60;
     int kill_milestone = 50;
     bool use_post_message = true;
+    bool allow_macro_fallback = true;
 
     // Safety & consumables
     bool auto_heal = false;

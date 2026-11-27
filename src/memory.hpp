@@ -43,11 +43,18 @@ public:
     bool attach(const BotConfig& config);
     void detach();
 
-    bool is_attached() const { return process_ != nullptr && char_struct_addr_ != 0; }
+    // True when window handle is attached (sufficient for Macro Mode)
+    bool has_window() const { return hwnd_ != nullptr && IsWindow(hwnd_); }
+    // True when full memory pointer chain is resolved (Full Memory Mode)
+    bool has_memory() const { return process_ != nullptr && char_struct_addr_ != 0; }
+    bool is_attached() const { return has_memory(); }
+    bool is_target_32bit() const { return target_is_32bit_; }
+
     HWND window() const { return hwnd_; }
     DWORD pid() const { return pid_; }
     uintptr_t module_base() const { return module_base_; }
     uintptr_t char_struct_addr() const { return char_struct_addr_; }
+    const std::string& process_image() const { return process_image_; }
 
     bool refresh_character_pointer(const BotOffsets& offsets);
     CharacterStats read_stats(const BotOffsets& offsets) const;
@@ -62,13 +69,18 @@ private:
                bytes_read == sizeof(T);
     }
 
+    bool read_pointer(uintptr_t addr, uintptr_t& out) const;
+
     static HWND find_window_for_pid(DWORD pid);
+    static HWND find_window_by_partial_title(const std::string& partial_title);
     static DWORD find_pid_by_name(const std::string& exe_name);
-    static uintptr_t get_main_module_base(HANDLE process);
+    static uintptr_t get_main_module_base(HANDLE process, std::string& out_name);
 
     HWND hwnd_ = nullptr;
     DWORD pid_ = 0;
     HANDLE process_ = nullptr;
+    bool target_is_32bit_ = false;
+    std::string process_image_;
     uintptr_t module_base_ = 0;
     uintptr_t char_struct_addr_ = 0;
 };
