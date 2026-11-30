@@ -22,9 +22,10 @@ call "%VCVARS%" x64 >nul
 if errorlevel 1 exit /b 1
 
 pushd "%~dp0"
-cl /nologo /O2 /EHsc /std:c++17 /W3 /D_CRT_SECURE_NO_WARNINGS ^
-    main.cpp config.cpp logger.cpp input.cpp memory.cpp bot.cpp trivia.cpp tinyexpr.c ^
-    /Fe:"..\pwi-bot.exe" /link user32.lib psapi.lib
+cl /nologo /utf-8 /O2 /EHsc /std:c++17 /W3 /D_CRT_SECURE_NO_WARNINGS ^
+    main.cpp ui.cpp config.cpp logger.cpp input.cpp memory.cpp bot.cpp trivia.cpp tinyexpr.c ^
+    /Fe:"..\pwi-bot.exe" /link /SUBSYSTEM:WINDOWS ^
+    user32.lib gdi32.lib gdiplus.lib dwmapi.lib comctl32.lib uxtheme.lib shell32.lib psapi.lib
 set "ERR=%ERRORLEVEL%"
 del /q *.obj 2>nul
 popd

@@ -1,13 +1,14 @@
 {
   "name": "pwi-bot",
-  "version": "2.2.0-consolidated",
+  "version": "3.0.0-consolidated",
   "sources": [
     "pwbot2_64-main",
     "PwK-main"
   ],
   "architecture": "x64",
+  "ui": "Native Win32/GDI+ Dark Studio Dashboard",
   "entry_point": "pwi-bot.exe",
   "source_folder": "src",
-  "updated_local": "2026-11-28T00:28:00+08:00",
-  "updated_utc": "2026-11-27T16:28:00Z"
+  "updated_local": "2026-11-30T19:11:00+08:00",
+  "updated_utc": "2026-11-30T11:11:00Z"
 }

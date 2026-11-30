@@ -247,10 +247,35 @@ bool BotConfig::load_from_file(const std::string& path) {
     return true;
 }
 
-bool BotConfig::save_default(const std::string& path) const {
+std::vector<int> BotConfig::parse_vk_list_str(const std::string& text, const std::vector<int>& fallback) {
+    return parse_vk_list(text, fallback);
+}
+
+std::string BotConfig::format_vk_list(const std::vector<int>& keys) {
+    std::ostringstream oss;
+    for (size_t i = 0; i < keys.size(); ++i) {
+        if (i > 0) oss << ", ";
+        oss << vk_name(keys[i]);
+    }
+    return oss.str();
+}
+
+bool BotConfig::save_to_file(const std::string& path) const {
     std::ofstream out(path);
     if (!out.is_open()) {
         return false;
+    }
+
+    auto hex_str = [](uintptr_t v) {
+        char buf[32]{};
+        std::snprintf(buf, sizeof(buf), "0x%llX", static_cast<unsigned long long>(v));
+        return std::string(buf);
+    };
+
+    std::ostringstream chain_ss;
+    for (size_t i = 0; i < offsets.pointer_chain.size(); ++i) {
+        if (i > 0) chain_ss << ", ";
+        chain_ss << hex_str(offsets.pointer_chain[i]);
     }
 
     out << "# Consolidated Perfect World Bot Configuration (pwbot2_64 + PwK)\n\n"
@@ -263,61 +288,59 @@ bool BotConfig::save_default(const std::string& path) const {
         << "trivia_trigger = " << trivia_trigger << "\n\n"
         << "[hotkeys]\n"
         << "# Friendly key names (TAB, ESC, F1-F12, 0-9, A-Z, END) or hex VK codes\n"
-        << "key_target = TAB\n"
-        << "key_clear_target = ESC\n"
-        << "attack_keys = F1         # Comma-separated rotation, e.g. F1, F2, F3\n"
-        << "key_loot = F8            # Put the in-game Pickup action on this hotbar key\n"
-        << "key_heal_pot = 1\n"
-        << "key_mana_pot = 2\n"
-        << "key_buff = F5\n"
-        << "key_pause = F9           # Tap to pause/resume\n"
-        << "key_stop = END           # Tap to stop immediately\n\n"
+        << "key_target = " << vk_name(key_target) << "\n"
+        << "key_clear_target = " << vk_name(key_clear_target) << "\n"
+        << "attack_keys = " << format_vk_list(attack_keys.empty() ? std::vector<int>{key_attack} : attack_keys) << "\n"
+        << "key_loot = " << vk_name(key_loot) << "\n"
+        << "key_heal_pot = " << vk_name(key_heal_pot) << "\n"
+        << "key_mana_pot = " << vk_name(key_mana_pot) << "\n"
+        << "key_buff = " << vk_name(key_buff) << "\n"
+        << "key_pause = " << vk_name(key_pause) << "\n"
+        << "key_stop = " << vk_name(key_stop) << "\n\n"
         << "[loot]\n"
         << "# Loot-priority tuning so drops are picked up before targeting the next mob\n"
-        << "clear_target_before_loot = true\n"
-        << "loot_before_first_target = false\n"
-        << "pre_loot_delay_ms = 800\n"
-        << "loot_delay_ms = 750\n"
-        << "post_loot_delay_ms = 350\n"
-        << "loot_iterations = 6\n\n"
+        << "clear_target_before_loot = " << (clear_target_before_loot ? "true" : "false") << "\n"
+        << "loot_before_first_target = " << (loot_before_first_target ? "true" : "false") << "\n"
+        << "pre_loot_delay_ms = " << pre_loot_delay_ms << "\n"
+        << "loot_delay_ms = " << loot_delay_ms << "\n"
+        << "post_loot_delay_ms = " << post_loot_delay_ms << "\n"
+        << "loot_iterations = " << loot_iterations << "\n\n"
         << "[bot]\n"
         << "# input_mode: postmessage (background), sendmessage, or sendinput (foreground hardware)\n"
-        << "input_mode = postmessage\n"
-        << "key_hold_ms = 15\n"
-        << "common_delay_ms = 400\n"
-        << "attack_delay_ms = 450\n"
-        << "macro_attack_hits = 6\n"
-        << "macro_heal_every_cycles = 0\n"
-        << "macro_mana_every_cycles = 0\n"
-        << "macro_buff_every_cycles = 0\n"
-        << "stuck_timeout_sec = 60\n"
-        << "kill_milestone = 50\n"
-        << "allow_macro_fallback = true\n"
-        << "auto_heal = false\n"
-        << "heal_threshold_pct = 55\n"
-        << "auto_mana = false\n"
-        << "mana_threshold_pct = 35\n"
-        << "stop_on_death = true\n"
-        << "enable_beep = true\n\n"
+        << "input_mode = " << input_mode << "\n"
+        << "key_hold_ms = " << key_hold_ms << "\n"
+        << "common_delay_ms = " << common_delay_ms << "\n"
+        << "attack_delay_ms = " << attack_delay_ms << "\n"
+        << "macro_attack_hits = " << macro_attack_hits << "\n"
+        << "macro_heal_every_cycles = " << macro_heal_every_cycles << "\n"
+        << "macro_mana_every_cycles = " << macro_mana_every_cycles << "\n"
+        << "macro_buff_every_cycles = " << macro_buff_every_cycles << "\n"
+        << "stuck_timeout_sec = " << stuck_timeout_sec << "\n"
+        << "kill_milestone = " << kill_milestone << "\n"
+        << "allow_macro_fallback = " << (allow_macro_fallback ? "true" : "false") << "\n"
+        << "auto_heal = " << (auto_heal ? "true" : "false") << "\n"
+        << "heal_threshold_pct = " << heal_threshold_pct << "\n"
+        << "auto_mana = " << (auto_mana ? "true" : "false") << "\n"
+        << "mana_threshold_pct = " << mana_threshold_pct << "\n"
+        << "stop_on_death = " << (stop_on_death ? "true" : "false") << "\n"
+        << "enable_beep = " << (enable_beep ? "true" : "false") << "\n\n"
         << "[offsets]\n"
         << "# Default PW 1.6.x x64 offsets (from pwbot2_64-main; update per server/patch).\n"
-        << "# Supports multi-level pointer chains:\n"
-        << "#   - pwbot2_64-main (2-level): base = 0xAC2D58, pointer_chain = 0x68\n"
-        << "#   - PwK-main (3-level 32-bit): base = 0x843540, pointer_chain = 0x1C, 0x40\n"
-        << "base = 0xAC2D58\n"
-        << "pointer_chain = 0x68\n"
-        << "target = 0x70C\n"
-        << "hp = 0x62C\n"
-        << "max_hp = 0x688\n"
-        << "mp = 0x630\n"
-        << "max_mp = 0x68C\n"
-        << "money = 0x710\n"
-        << "exp = 0x634\n"
-        << "max_exp = 0x634\n"
-        << "level = 0x624\n"
-        << "pos_x = 0x50\n"
-        << "pos_y = 0x54\n"
-        << "pos_z = 0x58\n";
+        << "# Supports multi-level pointer chains (e.g. 0x68 or 0x1C, 0x40).\n"
+        << "base = " << hex_str(offsets.base) << "\n"
+        << "pointer_chain = " << chain_ss.str() << "\n"
+        << "target = " << hex_str(offsets.target) << "\n"
+        << "hp = " << hex_str(offsets.hp) << "\n"
+        << "max_hp = " << hex_str(offsets.max_hp) << "\n"
+        << "mp = " << hex_str(offsets.mp) << "\n"
+        << "max_mp = " << hex_str(offsets.max_mp) << "\n"
+        << "money = " << hex_str(offsets.money) << "\n"
+        << "exp = " << hex_str(offsets.exp) << "\n"
+        << "max_exp = " << hex_str(offsets.max_exp) << "\n"
+        << "level = " << hex_str(offsets.level) << "\n"
+        << "pos_x = " << hex_str(offsets.pos_x) << "\n"
+        << "pos_y = " << hex_str(offsets.pos_y) << "\n"
+        << "pos_z = " << hex_str(offsets.pos_z) << "\n";
 
     return true;
 }

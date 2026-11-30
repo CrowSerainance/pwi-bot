@@ -81,8 +81,11 @@ struct BotConfig {
     BotOffsets offsets;
 
     bool load_from_file(const std::string& path);
-    bool save_default(const std::string& path) const;
+    bool save_to_file(const std::string& path) const;
+    bool save_default(const std::string& path) const { return save_to_file(path); }
 
     static int parse_vk(const std::string& token, int fallback);
     static std::string vk_name(int vk);
+    static std::vector<int> parse_vk_list_str(const std::string& text, const std::vector<int>& fallback);
+    static std::string format_vk_list(const std::vector<int>& keys);
 };

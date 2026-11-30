@@ -1,19 +1,62 @@
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
 #include <cmath>
 #include <cstdio>
+#include <fcntl.h>
+#include <io.h>
 #include <iostream>
+#include <shellapi.h>
 #include <string>
+#include <vector>
 
 #include "bot.hpp"
 #include "config.hpp"
 #include "logger.hpp"
 #include "pwk_internal.hpp"
 #include "trivia.hpp"
+#include "ui.hpp"
 #include "vector.hpp"
 
 namespace {
 
+void ensure_cli_console(bool allocate_if_missing) {
+    HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+    const DWORD out_type = (hOut && hOut != INVALID_HANDLE_VALUE) ? GetFileType(hOut) : FILE_TYPE_UNKNOWN;
+
+    if (out_type == FILE_TYPE_DISK || out_type == FILE_TYPE_PIPE) {
+        int fd_out = _open_osfhandle(reinterpret_cast<intptr_t>(hOut), _O_TEXT);
+        if (fd_out != -1) {
+            _dup2(fd_out, _fileno(stdout));
+            setvbuf(stdout, nullptr, _IONBF, 0);
+            std::cout.clear();
+        }
+        HANDLE hErr = GetStdHandle(STD_ERROR_HANDLE);
+        if (hErr && hErr != INVALID_HANDLE_VALUE) {
+            int fd_err = _open_osfhandle(reinterpret_cast<intptr_t>(hErr), _O_TEXT);
+            if (fd_err != -1) {
+                _dup2(fd_err, _fileno(stderr));
+                setvbuf(stderr, nullptr, _IONBF, 0);
+                std::cerr.clear();
+            }
+        }
+        return;
+    }
+
+    if (AttachConsole(ATTACH_PARENT_PROCESS) || (allocate_if_missing && AllocConsole())) {
+        FILE* fp = nullptr;
+        freopen_s(&fp, "CONOUT$", "w", stdout);
+        freopen_s(&fp, "CONOUT$", "w", stderr);
+        freopen_s(&fp, "CONIN$", "r", stdin);
+        std::cout.clear();
+        std::cerr.clear();
+        std::cin.clear();
+    }
+}
+
 int run_self_test(const std::string& config_path) {
-    logger::info("Running pwi-bot consolidated self-test...");
+    logger::set_console_enabled(true);
+    logger::info("Running pwi-bot v3.0 consolidated self-test...");
 
     // 1. Config load + loot priority + friendly VK parsing test
     BotConfig cfg;
@@ -63,53 +106,16 @@ int run_self_test(const std::string& config_path) {
     }
     logger::success("CharacterStats zero-guard verified.");
 
-    logger::success("All consolidated pwi-bot self-tests PASSED.");
+    logger::success("All consolidated pwi-bot v3.0 self-tests PASSED.");
     return 0;
 }
 
-void print_banner() {
+int run_cli_menu(PWIBot& bot, const std::string& config_path) {
+    logger::set_console_enabled(true);
     std::cout << "=========================================================\n"
-              << "  PWI-BOT v2.2 (Consolidated: pwbot2_64-main + PwK-main) \n"
+              << "  PWI-BOT v3.0 CLI (Consolidated: pwbot2_64 + PwK-main)  \n"
               << "=========================================================\n";
-}
 
-} // namespace
-
-int main(int argc, char* argv[]) {
-    std::string config_path = "config.ini";
-
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg = argv[i];
-        if (arg == "--config" && i + 1 < argc) {
-            config_path = argv[++i];
-        } else if (arg == "--self-test") {
-            return run_self_test(config_path);
-        } else if (arg == "--trivia" && i + 1 < argc) {
-            TriviaSolver solver;
-            const auto res = solver.solve_message(argv[++i], false);
-            if (res.has_value()) {
-                std::cout << res->expression << " = " << res->formatted_answer << "\n";
-                return 0;
-            }
-            std::cerr << "Unable to evaluate trivia expression.\n";
-            return 1;
-        } else if (arg == "--help" || arg == "-h") {
-            std::cout << "Usage: pwi-bot.exe [--config <path>] [--self-test] [--trivia \"<expr>\"]\n";
-            return 0;
-        }
-    }
-
-    print_banner();
-
-    BotConfig config;
-    if (!config.load_from_file(config_path)) {
-        logger::warn("Config file '" + config_path + "' not found; creating default config.");
-        config.save_default(config_path);
-    } else {
-        logger::success("Loaded configuration from " + config_path);
-    }
-
-    PWIBot bot(config);
     bot.attach();
     bot.print_active_settings();
 
@@ -136,21 +142,11 @@ int main(int argc, char* argv[]) {
         }
 
         switch (choice) {
-            case 1:
-                bot.run_auto_farm();
-                break;
-            case 2:
-                bot.monitor_character_stats();
-                break;
-            case 3:
-                bot.manage_moblist();
-                break;
-            case 4:
-                bot.run_trivia_console();
-                break;
-            case 5:
-                bot.attach();
-                break;
+            case 1: bot.run_auto_farm(); break;
+            case 2: bot.monitor_character_stats(); break;
+            case 3: bot.manage_moblist(); break;
+            case 4: bot.run_trivia_console(); break;
+            case 5: bot.attach(); break;
             case 6: {
                 BotConfig reloaded;
                 if (reloaded.load_from_file(config_path)) {
@@ -162,17 +158,79 @@ int main(int argc, char* argv[]) {
                 }
                 break;
             }
-            case 7:
-                bot.run_loot_sweep_test();
-                break;
-            case 0:
-                logger::info("Exiting pwi-bot.");
-                break;
-            default:
-                logger::warn("Invalid option.");
-                break;
+            case 7: bot.run_loot_sweep_test(); break;
+            case 0: logger::info("Exiting pwi-bot."); break;
+            default: logger::warn("Invalid option."); break;
+        }
+    }
+    return 0;
+}
+
+std::vector<std::string> get_args_utf8() {
+    std::vector<std::string> args;
+    int argc = 0;
+    LPWSTR* argv_w = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (!argv_w) return args;
+    for (int i = 0; i < argc; ++i) {
+        const int needed = WideCharToMultiByte(CP_UTF8, 0, argv_w[i], -1, nullptr, 0, nullptr, nullptr);
+        if (needed > 1) {
+            std::string s(static_cast<size_t>(needed - 1), '\0');
+            WideCharToMultiByte(CP_UTF8, 0, argv_w[i], -1, &s[0], needed, nullptr, nullptr);
+            args.push_back(std::move(s));
+        } else {
+            args.emplace_back();
+        }
+    }
+    LocalFree(argv_w);
+    return args;
+}
+
+} // namespace
+
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+    const std::vector<std::string> args = get_args_utf8();
+    std::string config_path = "config.ini";
+    std::string capture_path;
+    bool cli_mode = false;
+
+    for (size_t i = 1; i < args.size(); ++i) {
+        const std::string& arg = args[i];
+        if (arg == "--config" && i + 1 < args.size()) {
+            config_path = args[++i];
+        } else if (arg == "--capture" && i + 1 < args.size()) {
+            capture_path = args[++i];
+        } else if (arg == "--cli") {
+            cli_mode = true;
+        } else if (arg == "--self-test") {
+            ensure_cli_console(false);
+            return run_self_test(config_path);
+        } else if (arg == "--trivia" && i + 1 < args.size()) {
+            ensure_cli_console(false);
+            TriviaSolver solver;
+            const auto res = solver.solve_message(args[++i], false);
+            if (res.has_value()) {
+                std::fprintf(stdout, "%s = %s\n", res->expression.c_str(), res->formatted_answer.c_str());
+                return 0;
+            }
+            std::fprintf(stderr, "Unable to evaluate trivia expression.\n");
+            return 1;
+        } else if (arg == "--help" || arg == "-h") {
+            ensure_cli_console(false);
+            std::fprintf(stdout, "Usage: pwi-bot.exe [--config <path>] [--cli] [--self-test] [--trivia \"<expr>\"]\n");
+            return 0;
         }
     }
 
-    return 0;
+    BotConfig config;
+    if (!config.load_from_file(config_path)) {
+        config.save_to_file(config_path);
+    }
+
+    PWIBot bot(config);
+    if (cli_mode) {
+        ensure_cli_console(true);
+        return run_cli_menu(bot, config_path);
+    }
+
+    return run_gui_app(bot, config_path, capture_path);
 }
